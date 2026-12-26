@@ -10,6 +10,10 @@
 ## If build.py stops halfway
 Run `python build.py` again. Every finished step is cached in the `data` folder, so it continues where it stopped.
 You can also run the steps one by one: `python discover.py`, `python climate.py`, `python scrape.py`, `python nlp.py`.
+<br>
+<img width="1014" height="554" alt="image" src="https://github.com/user-attachments/assets/a7cdee3b-7775-4b21-85c3-36fcc7111a8d" />
+</br>
+
 
 ## Files
 - config.py      area, weather stations and costs, starting points, categories
