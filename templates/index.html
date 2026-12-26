@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wayfinder - tourist spots on the map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  :root { --ink:#10252d; --soft:#4d646c; --mist:#eef3f6; --paper:#fff; --line:#d5e0e5; --ocean:#0e6e8c; --ocean-d:#0a5169; --sun:#ffb02e; --leaf:#2f9e72; --coral:#d9482b;
+          --head:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif; --body:"Figtree","Segoe UI",system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:var(--mist); color:var(--ink); font-family:var(--body); font-size:15px; line-height:1.45; }
+  button, select { font:inherit; color:inherit; }
+  :focus-visible { outline:3px solid var(--sun); outline-offset:2px; }
+
+  .app { display:grid; grid-template-rows:56px 1fr; grid-template-columns:370px 1fr; height:100vh; }
+  .top { grid-column:1/3; background:var(--ink); color:#fff; display:flex; align-items:center; gap:18px; padding:0 18px; }
+  .brand { font-family:var(--head); font-weight:800; font-size:20px; display:flex; align-items:center; gap:9px; white-space:nowrap; }
+  .brand svg { width:24px; height:24px; }
+  .top h1 { font-family:var(--head); font-size:16px; font-weight:500; margin:0; color:#b9cdd4; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .top .btn { background:transparent; color:#fff; border-color:#3b5560; }
+  .top .btn:hover { background:#1a3641; border-color:var(--sun); }
+
+  .side { background:var(--paper); overflow-y:auto; padding:16px 16px 28px; border-right:1px solid var(--line); }
+  .block { margin-bottom:16px; }
+  .block h2 { font-family:var(--head); font-size:15px; margin:0 0 7px; display:flex; justify-content:space-between; align-items:baseline; }
+  .block h2 output { color:var(--ocean-d); font-size:17px; }
+  .hint { color:var(--soft); font-size:13px; margin:0; }
+  select { padding:7px 10px; border-radius:9px; border:1.5px solid var(--line); background:#fff; width:100%; }
+  input[type=range] { width:100%; accent-color:var(--ocean); height:24px; cursor:pointer; }
+  .scale { display:flex; justify-content:space-between; color:var(--soft); font-size:12px; }
+
+  .personas { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  .persona { background:var(--mist); border:2px solid transparent; border-radius:12px; padding:6px 2px 5px; cursor:pointer; text-align:center; font-size:12px; font-weight:600; }
+  .persona svg { width:40px; height:40px; border-radius:50%; display:block; margin:0 auto 3px; }
+  .persona.active { border-color:var(--ocean); background:#e3f1f6; }
+
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip input { position:absolute; opacity:0; pointer-events:none; }
+  .chip span { display:inline-block; padding:5px 12px; border:1.5px solid var(--line); border-radius:999px; cursor:pointer; font-weight:500; user-select:none; transition:background .15s,color .15s; }
+  .chip input:checked + span { background:var(--ocean); border-color:var(--ocean); color:#fff; }
+  .chip input:focus-visible + span { outline:3px solid var(--sun); outline-offset:2px; }
+  details { border:1.5px solid var(--line); border-radius:10px; padding:8px 12px; margin-bottom:16px; }
+  summary { cursor:pointer; font-family:var(--head); font-weight:700; }
+  details[open] summary { margin-bottom:10px; }
+  .check { display:flex; gap:9px; align-items:flex-start; cursor:pointer; margin-bottom:12px; }
+  .check input { margin-top:4px; accent-color:var(--ocean); width:17px; height:17px; }
+
+  .picks-head { display:flex; justify-content:space-between; align-items:baseline; margin:4px 0 8px; }
+  .picks-head h2 { font-family:var(--head); font-size:17px; margin:0; }
+  .row { display:grid; grid-template-columns:30px 1fr auto; gap:2px 10px; width:100%; text-align:left; background:#fff; border:1.5px solid var(--line); border-radius:11px; padding:9px 11px; margin-bottom:7px; cursor:pointer; transition:border-color .15s, background .15s; }
+  .row:hover { border-color:var(--ocean); background:#f6fbfd; }
+  .row.sel { border-color:var(--sun); background:#fff8e8; }
+  .row .n { grid-row:1/3; font-family:var(--head); font-weight:800; font-size:20px; color:var(--ocean); align-self:center; }
+  .row b { font-family:var(--head); font-size:16px; line-height:1.2; }
+  .row .sc { font-family:var(--head); font-weight:800; font-size:20px; grid-row:1/3; align-self:center; }
+  .row small { color:var(--soft); }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; }
+  .more { width:100%; padding:9px; border:1.5px dashed var(--ocean); background:transparent; color:var(--ocean-d); font-weight:600; border-radius:10px; cursor:pointer; }
+  .btn { border:1.5px solid var(--line); background:#fff; padding:6px 13px; border-radius:9px; cursor:pointer; font-weight:500; transition:background .15s,border-color .15s; }
+  .btn:hover { border-color:var(--ocean); background:#f3f9fb; }
+  .btn.primary { background:var(--ocean); border-color:var(--ocean); color:#fff; }
+  .btn.primary:hover { background:var(--ocean-d); }
+  .empty { background:var(--mist); border-radius:12px; padding:16px; }
+  .empty code { background:#fff; padding:1px 6px; border-radius:5px; }
+  .source { color:var(--soft); font-size:12px; border-top:1px solid var(--line); padding-top:12px; margin-top:18px; }
+
+  .stage { position:relative; overflow:hidden; }
+  #map { position:absolute; inset:0; background:#dfe9ee; }
+  .legend { position:absolute; left:12px; bottom:22px; z-index:500; background:rgba(255,255,255,.94); border-radius:12px; padding:9px 12px; font-size:12.5px; box-shadow:0 2px 10px rgba(16,37,45,.18); }
+  .legend div { display:flex; align-items:center; gap:7px; }
+  .legend b { font-family:var(--head); display:block; margin-bottom:3px; }
+  .maphint { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:500; background:rgba(16,37,45,.86); color:#fff; font-size:13px; padding:6px 14px; border-radius:999px; pointer-events:none; white-space:nowrap; }
+  .pin { width:26px; height:26px; border-radius:50%; background:var(--ink); color:#fff; border:2.5px solid #fff; display:grid; place-items:center; font-family:var(--head); font-weight:800; font-size:12px; box-shadow:0 2px 6px rgba(0,0,0,.35); }
+  .pin.sel { background:var(--sun); color:var(--ink); transform:scale(1.2); }
+
+  .drawer { position:absolute; top:0; right:0; bottom:0; width:410px; max-width:100%; background:var(--paper); z-index:1000; overflow-y:auto; box-shadow:-6px 0 24px rgba(16,37,45,.18); transform:translateX(105%); transition:transform .28s ease; }
+  .drawer.open { transform:none; }
+  .close { position:absolute; top:10px; right:10px; z-index:2; width:34px; height:34px; border-radius:50%; border:0; background:rgba(16,37,45,.75); color:#fff; font-size:20px; cursor:pointer; line-height:1; }
+  .photo { height:190px; background:linear-gradient(135deg,#0e6e8c,#10252d); position:relative; }
+  .photo img { width:100%; height:100%; object-fit:cover; display:block; animation:fade .5s ease; }
+  .photo .credit { position:absolute; right:8px; bottom:6px; font-size:11px; color:#fff; background:rgba(16,37,45,.6); padding:2px 7px; border-radius:6px; }
+  .photo.none { height:70px; }
+  @keyframes fade { from { opacity:0; } to { opacity:1; } }
+  .dbody { padding:16px 18px 24px; }
+  .dhead { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
+  .dhead h2 { font-family:var(--head); font-size:25px; line-height:1.12; letter-spacing:-0.02em; margin:0; }
+  .dscore { text-align:right; }
+  .dscore b { display:block; font-family:var(--head); font-size:38px; font-weight:800; line-height:1; }
+  .dscore span { color:var(--soft); font-size:12px; }
+  .tag { display:inline-block; margin:6px 0 8px; font-size:13px; font-weight:600; color:var(--soft); }
+  .badges { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 12px; }
+  .badge { font-size:12.5px; font-weight:600; padding:3px 10px; border-radius:999px; background:#e6f1f5; color:var(--ocean-d); }
+  .badge.warn { background:#fbe3dc; color:var(--coral); }
+  .badge.good { background:#def3ea; color:#1d7a55; }
+  .desc { font-size:14px; margin:0 0 6px; }
+  .desc a { color:var(--ocean-d); }
+  .meters { display:grid; grid-template-columns:1fr 1fr; gap:8px 14px; margin:14px 0; }
+  .meter small { display:flex; justify-content:space-between; color:var(--soft); font-size:12.5px; }
+  .bar { height:6px; border-radius:3px; background:#e6edf0; overflow:hidden; margin-top:2px; }
+  .bar i { display:block; height:100%; background:var(--ocean); border-radius:3px; }
+  .dh3 { font-family:var(--head); font-size:15px; margin:16px 0 6px; }
+  .ribbon { display:grid; grid-template-columns:repeat(12,1fr); gap:3px; }
+  .cell { position:relative; height:30px; border-radius:6px; background:#e6edf0; display:grid; place-items:center; font-size:11.5px; font-weight:600; color:var(--soft); }
+  .cell.dark { color:#fff; }
+  .cell.picked { outline:2.5px solid var(--ink); outline-offset:1px; }
+  .cell.best::after { content:""; position:absolute; bottom:-7px; width:6px; height:6px; border-radius:50%; background:var(--sun); }
+  .legend2 { font-size:12px; color:var(--soft); margin-top:9px; }
+  .chartbox { position:relative; height:200px; }
+  .fc { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; }
+  .fc div { background:var(--mist); border-radius:9px; padding:6px 2px; text-align:center; font-size:12px; }
+  .fc b { display:block; font-family:var(--head); font-size:15px; }
+  .fc small { color:var(--soft); display:block; }
+  .dactions { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+  .dactions a { text-decoration:none; }
+  .note { font-size:12px; color:var(--soft); margin-top:12px; }
+
+  dialog { border:0; border-radius:16px; padding:20px; width:min(640px,94vw); box-shadow:0 20px 60px rgba(16,37,45,.35); }
+  dialog::backdrop { background:rgba(16,37,45,.5); }
+  dialog h2 { font-family:var(--head); margin:0 0 8px; }
+  table { border-collapse:collapse; width:100%; margin-top:8px; }
+  th, td { text-align:left; padding:8px 8px; border-bottom:1px solid var(--line); font-size:14px; }
+  th { font-family:var(--head); font-size:16px; }
+  td:first-child { color:var(--soft); width:32%; }
+  td.win { color:#1d7a55; font-weight:600; }
+  .leaflet-tooltip { font-family:var(--body); font-weight:600; }
+
+  @media (max-width:900px) {
+    .app { display:block; height:auto; }
+    .top h1 { display:none; }
+    .top { height:56px; }
+    .side { max-height:none; border-right:0; }
+    .stage { height:72vh; }
+    .drawer { top:auto; height:78%; width:100%; transform:translateY(105%); border-radius:16px 16px 0 0; }
+  }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="14" stroke="#ffb02e" stroke-width="2.5"/><path d="M21 11l-3.2 7.8L10 21l3.2-7.8L21 11z" fill="#ffb02e"/></svg>Wayfinder</div>
+    <h1 id="headline">Tourist spots near Mumbai</h1>
+    <button class="btn" id="cmpBtn">Compare (0/2)</button>
+  </header>
+
+  <aside class="side" aria-label="Filters and top picks">
+    <div class="block">
+      <h2>Start from a sample traveller</h2>
+      <div class="personas" id="personas"></div>
+    </div>
+
+    <div class="block">
+      <h2>Starting point</h2>
+      <select id="start" aria-label="Starting point"></select>
+      <p class="hint" style="margin-top:5px">Or click anywhere on the map to start from that spot.</p>
+    </div>
+
+    <div class="block">
+      <h2>Distance <output id="kmOut">100 km</output></h2>
+      <input type="range" id="maxkm" min="10" max="200" step="5" value="100" aria-label="Maximum road distance in kilometres">
+      <div class="scale"><span>10 km</span><span>200 km</span></div>
+    </div>
+
+    <div class="block">
+      <h2>What do you enjoy?</h2>
+      <div class="chips" id="chips"></div>
+    </div>
+
+    <div class="block">
+      <h2>Month</h2>
+      <select id="month" aria-label="Travel month"></select>
+    </div>
+
+    <div class="block">
+      <h2>Daily budget <output id="budgetOut">₹2,500</output></h2>
+      <input type="range" id="budget" min="1000" max="6000" step="250" value="2500" aria-label="Daily budget in rupees">
+      <div class="scale"><span>₹1,000</span><span>₹6,000</span></div>
+    </div>
+
+    <details>
+      <summary>More filters</summary>
+      <div class="block">
+        <h2>Comfortable temperature <output id="tempOut">30°C</output></h2>
+        <input type="range" id="temp" min="18" max="40" step="1" value="30" aria-label="Preferred temperature">
+      </div>
+      <div class="block">
+        <h2>Trip length <output id="daysOut">2 days</output></h2>
+        <input type="range" id="days" min="1" max="7" step="1" value="2" aria-label="Number of days">
+      </div>
+      <div class="block">
+        <h2>Minimum match <output id="minOut">0</output></h2>
+        <input type="range" id="minscore" min="0" max="80" step="5" value="0" aria-label="Minimum match score">
+      </div>
+      <label class="check"><input type="checkbox" id="norain"><span>Hide places with heavy rain (300 mm or more that month)</span></label>
+      <div class="block" style="margin-bottom:0"><h2>Sort the list by</h2>
+        <select id="sort"><option value="match">Best match</option><option value="nearest">Nearest first</option></select></div>
+    </details>
+
+    <div class="picks-head"><h2>Top picks</h2><span class="hint" id="status"></span></div>
+    <div id="list"></div>
+    <button class="more" id="moreBtn" hidden>Show 10 more</button>
+
+    <p class="source">Spots: OpenStreetMap (Overpass API). Climate: Open-Meteo, 5-year averages. Text and photos: Wikipedia. Road distances: OSRM. Costs and distances are estimates. Map data © OpenStreetMap contributors.</p>
+  </aside>
+
+  <main class="stage">
+    <div id="map"></div>
+    <div class="maphint" id="maphint">Click the map to change your starting point</div>
+    <div class="legend" id="legend"></div>
+    <section class="drawer" id="drawer" aria-label="Place details"></section>
+  </main>
+</div>
+
+<dialog id="cmpDlg"><h2>Compare two places</h2><div id="cmpBody"></div><div style="text-align:right;margin-top:12px"><button class="btn primary" id="cmpClose">Close</button></div></dialog>
+
+<script>
+const GROUPS = {
+  beach:{label:"Beaches", color:"#1aa6c4"}, nature:{label:"Nature and water", color:"#2f9e72"}, heritage:{label:"Forts and heritage", color:"#e07a1f"},
+  spiritual:{label:"Places of worship", color:"#8e44ad"}, hills:{label:"Hills and views", color:"#5d7a8c"}, family:{label:"Family fun", color:"#c99700"} };
+const THEMES = ["beach","hills","heritage","spiritual","nature","adventure","family"];
+const MONTHS_FULL = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const MONTHS_SHORT = MONTHS_FULL.map(m => m.slice(0,3));
+const LETTERS = ["J","F","M","A","M","J","J","A","S","O","N","D"];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const inr = n => "₹" + Number(n).toLocaleString("en-IN");
+
+let starts = {}, start = { name:"Mumbai", lat:19.076, lon:72.8777 };
+let places = [], shown = 10, selectedId = null, compare = [], chart = null, reqId = 0, timer = null;
+const detailCache = new Map(), imgCache = new Map();
+
+/* ---------- map ---------- */
+const map = L.map("map", { zoomControl:true }).setView([19.076, 72.8777], 9);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom:18, attribution:"&copy; OpenStreetMap contributors" }).addTo(map);
+const spotLayer = L.layerGroup().addTo(map), pinLayer = L.layerGroup().addTo(map);
+let startMarker = L.circleMarker([start.lat, start.lon], { radius:9, color:"#10252d", weight:3, fillColor:"#ffb02e", fillOpacity:1 }).addTo(map).bindTooltip("Your starting point");
+let radiusCircle = L.circle([start.lat, start.lon], { radius:100000/1.3, color:"#0e6e8c", weight:2, dashArray:"6 6", fillColor:"#0e6e8c", fillOpacity:0.05, interactive:false }).addTo(map);
+
+$("legend").innerHTML = "<b>Spot types</b>" + Object.values(GROUPS).map(g => `<div><span class="dot" style="background:${g.color}"></span>${g.label}</div>`).join("");
+
+function setStart(name, lat, lon, refit = true) {
+  start = { name, lat, lon };
+  startMarker.setLatLng([lat, lon]);
+  moveCircle(refit);
+}
+function moveCircle(refit) {
+  radiusCircle.setLatLng([start.lat, start.lon]);
+  radiusCircle.setRadius(+$("maxkm").value * 1000 / 1.3);   // road distance is about 1.3 x straight-line distance
+  if (refit) map.fitBounds(radiusCircle.getBounds(), { padding:[24, 24] });
+}
+map.on("click", e => {
+  const sel = $("start");
+  if (![...sel.options].some(o => o.value === "custom")) sel.add(new Option("Custom point (from the map)", "custom"));
+  sel.value = "custom";
+  setStart("your chosen point", +e.latlng.lat.toFixed(4), +e.latlng.lng.toFixed(4));
+  $("maphint").hidden = true;
+  update();
+});
+
+/* ---------- controls ---------- */
+const PERSONAS = [
+  { name:"Riya", interests:["beach","nature"], budget:3000, temp:31, km:120, skin:"#c98f6b", hair:"#1c1410", style:"long", shirt:"#0e6e8c", bg:"#d8ecf2" },
+  { name:"Kabir", interests:["adventure","hills"], budget:2000, temp:26, km:150, skin:"#a8734f", hair:"#120d0a", style:"short", shirt:"#2f9e72", bg:"#d9efe4" },
+  { name:"Dev", interests:["spiritual","heritage"], budget:1800, temp:30, km:150, skin:"#e2ae86", hair:"#3b2418", style:"short", shirt:"#10252d", bg:"#f6e6c4" },
+  { name:"Ananya", interests:["nature","hills"], budget:3500, temp:28, km:100, skin:"#d6a07a", hair:"#2a1a12", style:"bun", shirt:"#d9482b", bg:"#f7d9d0" } ];
+function avatar(p) {
+  const back = p.style === "long" ? `<ellipse cx="32" cy="30" rx="16" ry="19" fill="${p.hair}"/>` : "";
+  const top = p.style === "bun"
+    ? `<circle cx="32" cy="10" r="6" fill="${p.hair}"/><path d="M18 28c0-11 6-16 14-16s14 5 14 16c-4-6-8-8-14-8s-10 2-14 8z" fill="${p.hair}"/>`
+    : `<path d="M18 29c0-12 6-17 14-17s14 5 14 17c-3-5-7-8-14-8s-11 3-14 8z" fill="${p.hair}"/>`;
+  return `<svg viewBox="0 0 64 64" role="img" aria-label="Illustration of ${p.name}"><rect width="64" height="64" fill="${p.bg}"/>${back}<path d="M8 66c0-14 10-20 24-20s24 6 24 20z" fill="${p.shirt}"/><rect x="27" y="38" width="10" height="10" rx="4" fill="${p.skin}"/><ellipse cx="32" cy="29" rx="12" ry="14" fill="${p.skin}"/>${top}<circle cx="27.5" cy="30" r="1.5" fill="#10252d"/><circle cx="36.5" cy="30" r="1.5" fill="#10252d"/><path d="M27.5 36q4.5 4 9 0" stroke="#10252d" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`;
+}
+$("personas").innerHTML = PERSONAS.map((p, i) => `<button class="persona" data-i="${i}" title="${p.name}: ${p.interests.join(", ")}, up to ${inr(p.budget)} a day, within ${p.km} km">${avatar(p)}${p.name}</button>`).join("");
+$("chips").innerHTML = THEMES.map(t => `<label class="chip"><input type="checkbox" value="${t}"><span>${cap(t)}</span></label>`).join("");
+$("month").innerHTML = MONTHS_FULL.map((m, i) => `<option value="${i + 1}">${m}</option>`).join("");
+$("month").value = new Date().getMonth() + 1;
+
+function filters() {
+  return { interests:[...document.querySelectorAll("#chips input:checked")].map(x => x.value), month:+$("month").value,
+    budget:+$("budget").value, temp:+$("temp").value, days:+$("days").value, km:+$("maxkm").value,
+    minscore:+$("minscore").value, norain:$("norain").checked, sort:$("sort").value };
+}
+function climateFit(row, pref) {
+  return 0.7 * Math.max(0, 1 - Math.abs(row.avg_max - pref) / 15) + 0.3 * (1 - Math.min(row.rain_mm / 500, 1));
+}
+
+/* ---------- recommendations ---------- */
+async function update() {
+  const f = filters(), id = ++reqId;
+  $("headline").textContent = `Tourist spots within ${f.km} km of ${start.name}, for ${MONTHS_FULL[f.month - 1]}`;
+  $("kmOut").textContent = f.km + " km"; $("budgetOut").textContent = inr(f.budget); $("tempOut").textContent = f.temp + "°C";
+  $("daysOut").textContent = f.days + (f.days === 1 ? " day" : " days"); $("minOut").textContent = f.minscore;
+  $("status").textContent = "Finding spots...";
+  let data;
+  try {
+    const q = new URLSearchParams({ interests:f.interests.join(","), month:f.month, budget:f.budget, temp:f.temp, lat:start.lat, lon:start.lon,
+      maxkm:f.km, norain:f.norain ? 1 : 0, minscore:f.minscore, days:f.days, sort:f.sort });
+    data = await (await fetch("/api/recommend?" + q)).json();
+  } catch (e) {
+    $("list").innerHTML = `<div class="empty"><b>Can't reach the app.</b> Check that <code>python app.py</code> is still running, then refresh.</div>`;
+    $("status").textContent = ""; return;
+  }
+  if (id !== reqId) return;
+  places = data.places;
+  renderMap(); renderList();
+  if (selectedId && !places.some(p => p.id === selectedId)) closeDrawer();
+}
+
+function renderMap() {
+  spotLayer.clearLayers(); pinLayer.clearLayers();
+  places.forEach((p, i) => {
+    const color = GROUPS[p.group]?.color || "#5d7a8c";
+    if (i < 10) {
+      const icon = L.divIcon({ className:"", html:`<div class="pin ${p.id === selectedId ? "sel" : ""}">${i + 1}</div>`, iconSize:[26, 26], iconAnchor:[13, 13] });
+      L.marker([p.lat, p.lon], { icon, zIndexOffset:1000 - i }).addTo(pinLayer).bindTooltip(`${p.name} (${p.score})`).on("click", () => selectSpot(p.id));
+    } else {
+      L.circleMarker([p.lat, p.lon], { radius:4 + p.score / 100 * 7, color:"#fff", weight:1.5, fillColor:color, fillOpacity:0.35 + 0.6 * p.score / 100 })
+        .addTo(spotLayer).bindTooltip(`${p.name} (${p.score})`).on("click", () => selectSpot(p.id));
+    }
+  });
+}
+
+function renderList() {
+  if (!places.length) {
+    $("list").innerHTML = `<div class="empty"><b>No spots found.</b> If this is the first run, execute <code>python build.py</code> and refresh. Otherwise try a bigger distance or lower the minimum match.</div>`;
+    $("status").textContent = "0 spots"; $("moreBtn").hidden = true; return;
+  }
+  $("status").textContent = `${Math.min(shown, places.length)} of ${places.length} spots`;
+  $("list").innerHTML = places.slice(0, shown).map((p, i) => `
+    <button class="row ${p.id === selectedId ? "sel" : ""}" data-id="${esc(p.id)}">
+      <span class="n">${i + 1}</span><b>${esc(p.name)}</b><span class="sc">${p.score}</span>
+      <small><span class="dot" style="background:${GROUPS[p.group]?.color || "#5d7a8c"}"></span>${esc(p.label)} · ${p.distance_km < 5 ? "very close" : p.distance_km + " km"}</small></button>`).join("");
+  const left = places.length - shown;
+  $("moreBtn").hidden = left <= 0;
+  if (left > 0) $("moreBtn").textContent = `Show ${Math.min(10, left)} more`;
+}
+$("list").addEventListener("click", e => { const r = e.target.closest(".row"); if (r) selectSpot(r.dataset.id, true); });
+$("moreBtn").addEventListener("click", () => { shown += 10; renderList(); });
+
+/* ---------- details drawer ---------- */
+function closeDrawer() { $("drawer").classList.remove("open"); selectedId = null; if (chart) { chart.destroy(); chart = null; } renderMap(); renderList(); }
+async function getDetail(id) {
+  const key = id + "|" + start.lat + "|" + start.lon;
+  if (!detailCache.has(key)) detailCache.set(key, fetch(`/api/spot/${encodeURIComponent(id)}?lat=${start.lat}&lon=${start.lon}`).then(r => r.json()));
+  return detailCache.get(key);
+}
+async function getImage(id) {
+  if (!imgCache.has(id)) imgCache.set(id, fetch("/api/image/" + encodeURIComponent(id)).then(r => r.json()).catch(() => ({ url:null })));
+  return imgCache.get(id);
+}
+async function selectSpot(id, pan = false) {
+  const p = places.find(x => x.id === id); if (!p) return;
+  selectedId = id; renderMap(); renderList();
+  if (pan) map.panTo([p.lat, p.lon]);
+  const f = filters();
+  const dr = $("drawer");
+  const meter = (l, v) => `<div class="meter"><small><span>${l}</span><span>${v}</span></small><div class="bar"><i style="width:${v}%"></i></div></div>`;
+  dr.innerHTML = `
+    <button class="close" id="dclose" aria-label="Close details">×</button>
+    <div class="photo none" id="dphoto"></div>
+    <div class="dbody">
+      <div class="dhead"><div><h2>${esc(p.name)}</h2><span class="tag"><span class="dot" style="background:${GROUPS[p.group]?.color}"></span>${esc(p.label)}</span></div>
+        <div class="dscore"><b>${p.score}</b><span>out of 100</span></div></div>
+      <p class="desc">${esc(p.reason)}.</p>
+      <div class="badges">
+        <span class="badge" id="roadBadge">${p.distance_km < 5 ? "Very close" : `About ${p.distance_km} km, ${p.hours} h by road`}</span>
+        <span class="badge">${inr(p.budget_per_day)} per day</span><span class="badge">About ${inr(p.trip_cost)} for ${f.days} ${f.days === 1 ? "day" : "days"}</span>
+        ${p.heavy_rain ? `<span class="badge warn">Heavy rain in ${MONTHS_SHORT[f.month - 1]} (${p.rain_days} rainy days)</span>` : `<span class="badge good">Fairly dry in ${MONTHS_SHORT[f.month - 1]}</span>`}
+      </div>
+      <p class="desc" id="ddesc"></p>
+      <div class="meters">${meter("Interests", p.breakdown.interest)}${meter("Weather", p.breakdown.climate)}${meter("Budget", p.breakdown.budget)}${meter("Closeness", p.breakdown.distance)}${meter("Popularity", p.breakdown.popularity)}</div>
+      <div class="dh3">Comfort month by month</div>
+      <div class="ribbon" id="dribbon">${LETTERS.map(l => `<div class="cell">${l}</div>`).join("")}</div>
+      <div class="legend2">Darker means closer to your ideal weather. Outline: your month. Yellow dot: best month for you (${esc(p.best_month)}).</div>
+      <div class="dh3">Climate and rainfall</div><div class="chartbox"><canvas id="dchart"></canvas></div>
+      <div class="dh3">Next 7 days</div><div class="fc" id="dfc">Loading...</div>
+      <div class="dactions">
+        <a class="btn primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${start.lat},${start.lon}&destination=${p.lat},${p.lon}&travelmode=driving">Get directions</a>
+        <button class="btn" id="dcmp">${compare.includes(id) ? "Remove from compare" : "Add to compare"}</button></div>
+      <p class="note" id="dnote"></p>
+    </div>`;
+  dr.classList.add("open"); dr.scrollTop = 0;
+  $("dclose").onclick = closeDrawer;
+  $("dcmp").onclick = () => toggleCompare(id);
+
+  getDetail(id).then(d => {
+    if (selectedId !== id || d.error) return;
+    if (d.description) $("ddesc").innerHTML = `${esc(d.description)} <a target="_blank" rel="noopener" href="https://en.wikipedia.org/wiki/${encodeURIComponent(d.wikipedia.replace(/ /g, "_"))}">Read more on Wikipedia</a>`;
+    $("dnote").textContent = `Climate and daily cost come from the nearest weather station, ${d.station} (${d.station_km} km away).`;
+    [...$("dribbon").children].forEach((cell, i) => {
+      const row = d.climate.find(m => m.month === i + 1); if (!row) return;
+      const fit = climateFit(row, f.temp);
+      cell.style.background = `rgba(14,110,140,${(0.1 + 0.9 * Math.pow(fit, 1.6)).toFixed(2)})`;
+      cell.classList.toggle("dark", fit > 0.5); cell.classList.toggle("picked", i + 1 === f.month); cell.classList.toggle("best", MONTHS_SHORT[i] === p.best_month);
+      cell.title = `${MONTHS_FULL[i]}: ${Math.round(row.avg_max)}°C high, ${Math.round(row.rain_mm)} mm rain, ${Math.round(row.rain_days)} rainy days`;
+    });
+    if (chart) chart.destroy();
+    chart = new Chart($("dchart"), { data:{ labels:MONTHS_SHORT, datasets:[
+      { type:"bar", label:"Rainfall (mm)", data:d.climate.map(m => m.rain_mm), backgroundColor:"rgba(14,110,140,.25)", yAxisID:"y1", order:2 },
+      { type:"line", label:"Average high (°C)", data:d.climate.map(m => m.avg_max), borderColor:"#ffb02e", backgroundColor:"#ffb02e", tension:.3, yAxisID:"y", order:1 },
+      { type:"line", label:"Average low (°C)", data:d.climate.map(m => m.avg_min), borderColor:"#10252d", backgroundColor:"#10252d", tension:.3, yAxisID:"y", order:1 }] },
+      options:{ maintainAspectRatio:false, interaction:{ mode:"index", intersect:false }, plugins:{ legend:{ labels:{ boxWidth:12 } } },
+        scales:{ y:{ position:"left" }, y1:{ position:"right", grid:{ drawOnChartArea:false } } } } });
+  });
+  getImage(id).then(d => {
+    if (selectedId !== id || !d.url) return;
+    const box = $("dphoto"), img = new Image();
+    img.alt = p.name; img.onload = () => { box.className = "photo"; box.innerHTML = ""; box.appendChild(img); box.insertAdjacentHTML("beforeend", '<span class="credit">Photo: Wikipedia</span>'); };
+    img.src = d.url;
+  });
+  fetch(`/api/road/${encodeURIComponent(id)}?slat=${start.lat}&slon=${start.lon}`).then(r => r.json()).then(d => {
+    if (selectedId !== id || d.error) return;
+    const h = Math.floor(d.minutes / 60), m = d.minutes % 60;
+    $("roadBadge").textContent = `${d.km} km by road, ${h ? h + " h " : ""}${m} min (OSRM)`;
+  }).catch(() => {});
+  fetch("/api/forecast/" + encodeURIComponent(id)).then(r => r.json()).then(days => {
+    if (selectedId !== id) return;
+    if (days.error) throw new Error(days.error);
+    $("dfc").innerHTML = days.map(x => `<div><small>${new Date(x.date).toLocaleDateString("en-IN", { weekday:"short" })}</small><b>${Math.round(x.max)}°</b><small>${Math.round(x.min)}° low</small><small>${x.rain} mm</small></div>`).join("");
+  }).catch(() => { if (selectedId === id) $("dfc").textContent = "Forecast unavailable right now."; });
+}
+
+/* ---------- compare ---------- */
+function toggleCompare(id) {
+  compare = compare.includes(id) ? compare.filter(x => x !== id) : [...compare.slice(-1), id];
+  $("cmpBtn").textContent = `Compare (${compare.length}/2)`;
+  const b = $("dcmp"); if (b) b.textContent = compare.includes(id) ? "Remove from compare" : "Add to compare";
+  if (compare.length === 2) showCompare();
+}
+function showCompare() {
+  const body = $("cmpBody");
+  if (compare.length < 2) { body.innerHTML = `<p class="hint">Open a place and press "Add to compare". Pick two places to compare them here.</p>`; $("cmpDlg").showModal(); return; }
+  const [a, b] = compare.map(id => places.find(p => p.id === id) || null);
+  if (!a || !b) { body.innerHTML = `<p class="hint">One of the chosen places is outside the current filters. Widen the filters and try again.</p>`; $("cmpDlg").showModal(); return; }
+  const win = (x, y, lowIsGood = true) => x === y ? 0 : ((x < y) === lowIsGood ? -1 : 1);
+  const rows = [
+    ["Type", a.label, b.label, 0], ["Match score", a.score, b.score, win(a.score, b.score, false)],
+    ["Road distance", a.distance_km + " km", b.distance_km + " km", win(a.distance_km, b.distance_km)],
+    ["Budget per day", inr(a.budget_per_day), inr(b.budget_per_day), win(a.budget_per_day, b.budget_per_day)],
+    ["Average high this month", a.avg_max + "°C", b.avg_max + "°C", 0], ["Rain this month", a.rain_mm + " mm", b.rain_mm + " mm", win(a.rain_mm, b.rain_mm)],
+    ["Best month", a.best_month, b.best_month, 0], ["Known for", a.top_themes.map(cap).join(", "), b.top_themes.map(cap).join(", "), 0] ];
+  body.innerHTML = `<table><tr><th></th><th>${esc(a.name)}</th><th>${esc(b.name)}</th></tr>` +
+    rows.map(([l, x, y, w]) => `<tr><td>${l}</td><td class="${w === -1 ? "win" : ""}">${esc(x)}</td><td class="${w === 1 ? "win" : ""}">${esc(y)}</td></tr>`).join("") +
+    `</table><p class="hint" style="margin-top:8px">Green marks the better value (higher score, closer, cheaper or drier).</p>`;
+  $("cmpDlg").showModal();
+}
+$("cmpBtn").addEventListener("click", showCompare);
+$("cmpClose").addEventListener("click", () => $("cmpDlg").close());
+
+/* ---------- wiring ---------- */
+function schedule(refit) { clearTimeout(timer); timer = setTimeout(() => { shown = 10; update(); }, 140); }
+document.querySelector(".side").addEventListener("input", e => {
+  if (e.target.closest(".personas")) return;
+  document.querySelectorAll(".persona").forEach(b => b.classList.remove("active"));
+  if (e.target.id === "maxkm") moveCircle(false);
+  if (e.target.id === "start") {
+    const v = e.target.value;
+    if (v !== "custom" && starts[v]) { setStart(v, starts[v][0], starts[v][1]); }
+  }
+  schedule();
+});
+$("maxkm").addEventListener("change", () => moveCircle(true));
+$("personas").addEventListener("click", e => {
+  const btn = e.target.closest(".persona"); if (!btn) return;
+  const p = PERSONAS[+btn.dataset.i];
+  document.querySelectorAll("#chips input").forEach(c => c.checked = p.interests.includes(c.value));
+  $("budget").value = p.budget; $("temp").value = p.temp; $("maxkm").value = p.km;
+  document.querySelectorAll(".persona").forEach(b => b.classList.toggle("active", b === btn));
+  moveCircle(true); shown = 10; update();
+});
+
+fetch("/api/config").then(r => r.json()).then(cfg => {
+  starts = cfg.starts;
+  $("start").innerHTML = Object.keys(starts).map(s => `<option>${esc(s)}</option>`).join("");
+  const [la, lo] = starts["Mumbai"] || [19.076, 72.8777];
+  setStart("Mumbai", la, lo);
+  update();
+});
+</script>
+</body>
+</html>
